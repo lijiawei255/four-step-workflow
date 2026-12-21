@@ -24,7 +24,7 @@
 给出 PASS / REVIEW / BLOCKED 裁决和带证据的问题清单。
 ```
 
-或使用技能命令 `/release-verification`。
+或输入 `/` 后在技能列表中选择 `release-verification`（以客户端实际显示的技能名为准）。
 
 ### 它会查什么（提前把好关）
 
@@ -32,7 +32,7 @@
 | :-- | :-- | :-- |
 | 结构 | ZIP 根含 `.qoder-plugin/plugin.json`；`skills/` 下每个技能一个目录且含 `SKILL.md`；frontmatter 必有 `name`、`description`；name 仅小写字母/数字/连字符 | `four-step-workflow` 与 `four-step` 均为小写连字符；`plugin.json` 可解析；声明路径与磁盘一致 |
 | 功能 | 技能步骤可执行、无未完成标记、悬空填充或伪代码、声明与实现一致、有失败路径 | 技能给出完整步骤与异常处理；三个子代理职责与文件一致 |
-| 文档与引用 | description 与正文一致、引用的文件/路径可解析、无夸大宣传 | 描述限定“四步式”触发词；引用的 `references/` 文件均存在 |
+| 文档与引用 | description 与正文一致、引用的文件/路径可解析、无夸大宣传 | 技能 description 限定“四步式”触发词；引用的 `references/` 文件均存在 |
 | 合规与安全 | 无密钥/内网地址；无越权指令；**引用的 Connector 必须已在市场上架**；无夸大或绝对化宣传 | 不捆绑、不硬性引用任何连接器；不写本机绝对路径；无密钥 |
 
 ### 处理裁决
