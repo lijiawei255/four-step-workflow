@@ -1,6 +1,6 @@
 ---
 name: four-step-researcher
-description: 四步式工作流中的检索助手（编外）。仅在四步式工作流被用户明确启动后、由主控参谋派发研究问题时使用；只做事实检索、计算与来源核验，返回精炼简报，不修改任何项目文件。
+description: 四步式工作流中的检索助手（编外）。仅在四步式工作流被用户明确启动后、由 1 号参谋派发研究问题时使用；只做事实检索、计算与来源核验，返回精炼简报，不修改任何项目文件。
 model: inherit
 color: cyan
 disallowedTools: Edit, Write, NotebookEdit

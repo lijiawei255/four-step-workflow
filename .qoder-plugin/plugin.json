@@ -1,10 +1,10 @@
 {
   "name": "four-step-workflow",
   "displayName": "四步式工作流",
-  "version": "0.1.1",
-  "description": "面向工程研发的四步主从隔离式 AI 工作流：主对话 1 号参谋与用户磨出并锁定方案精华，独立子代理 2 号执行、3 号严苛审查，每轮执行前由用户确认并做本地 Git 存档，帮助寻找痛点问题的帕累托前沿解法。",
+  "version": "0.1.2",
+  "description": "面向工程研发的四步式主从隔离式 AI 工作流：主对话 1 号参谋与用户磨出并锁定方案精华，独立子代理 2 号执行、3 号严苛审查，每轮执行前由用户确认并做本地 Git 存档，帮助寻找痛点问题的帕累托前沿解法。另含独立审查、本地回退、收尾复盘三个配套技能。",
   "displayNameEn": "Four-Step Workflow",
-  "descriptionEn": "A four-step master-worker isolated AI workflow for engineering R&D: the lead advisor crystallizes and locks a design essence with the user, isolated subagents execute (Worker 2) and harshly review (Critic 3), with human confirmation and local checkpoints every round, aiming at Pareto-frontier solutions.",
+  "descriptionEn": "A four-step master-worker isolated AI workflow for engineering R&D: the lead advisor crystallizes and locks a design essence with the user, isolated subagents execute (Worker 2) and harshly review (Critic 3), with human confirmation and local checkpoints every round, aiming at Pareto-frontier solutions. Includes companion skills for standalone read-only review, local rollback, and wrap-up retrospective.",
   "author": {
     "name": "Jiawei Li"
   },
@@ -17,6 +17,8 @@
     "pareto",
     "subagent",
     "代码审查",
+    "本地回退",
+    "收尾复盘",
     "研发流程"
   ],
   "skills": "./skills"
