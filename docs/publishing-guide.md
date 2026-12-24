@@ -1,137 +1,115 @@
-# Qoder 市场免费开源发布指南
+# Release and Publishing Guide
 
-本指南覆盖：发布前核对 → 素材与包规范 → 上架文案草稿 → 在 Qoder 市场免费开源发布的分步操作 → 审核反馈与版本迭代。
+English | [简体中文](publishing-guide.zh.md)
 
-> 说明：Qoder 客户端与 Open Platform 的界面文案、入口位置可能随版本调整；如与当前界面略有差异，以实际页面提示为准，步骤顺序不变。
+This repository ships two editions from one tree: a **Qoder CN plugin** and a **DeepSeek Harness (DSH) bundle**. Release them with the same version number and make sure both README files stay accurate.
 
 ---
 
-## 一、发布前先过「插件发布前核对质检团」
+## 1. Pre-release checklist
 
-在提交市场前，先用已安装的质检插件做一次发布前核对，避免被打回。
+1. **Keep versions in sync.** Update both `.qoder-plugin/plugin.json` (`version`) and `package.json` (`version`). Current release: **0.2.0**.
+2. **Keep the package focused on the core workflow.** Both editions ship one skill (`four-step`) plus the three core roles (researcher, Worker 2, Critic 3). Rollback is handled inside the main skill. Do not re-add the retired standalone review/rollback/retrospective skills.
+3. **Check documentation.** `README.md` (English) and `README.zh.md` (Chinese) must describe the same features, limitations and edition differences. Package descriptions and the GitHub About text are English only.
+4. **Check for leaks.** No API keys, account details, absolute local paths or personal files. `LICENSE` stays MIT.
+5. **Validate manifests.**
+   - `.qoder-plugin/plugin.json`: valid JSON; `skills` points to `./skills`; `skills/four-step/SKILL.md` has valid `name` and `description` frontmatter.
+   - `package.json`: valid JSON; `dsh.bundle.patch` points to `./cordis.patch.yml`; `files` covers `cordis.patch.yml`, `dsh`, `locale/*.json`, `icon.svg`, `README.md`, `README.zh.md`, `LICENSE`; `engines.dsh` matches the DSH version you tested.
+   - `cordis.patch.yml`: four preset declarations (`four-step`, `four-step-executor`, `four-step-reviewer`, `four-step-researcher`) and three fixed subagent tools.
 
-- 插件名称：**插件发布前核对质检团**（`verification-shop`），内嵌核对技能 `release-verification`。
-- 特点：**只核不修**；按目标平台口径核对四个维度，给出 **PASS / REVIEW / BLOCKED** 放行裁决和带证据的问题清单。
-- 目标平台选 **Qoder**（不要选 WorkBuddy，除非你也要发到 WorkBuddy）。
+---
 
-### 怎么触发
+## 2. Qoder CN plugin edition
 
-在 Qoder 新会话中直接说（把路径换成本机上的插件源码目录与发布 ZIP）：
+### Package contents (ZIP root)
+
+Include:
 
 ```text
-用插件发布前核对质检团，按 Qoder 口径核对这个插件包（源码目录：……；ZIP：……），
-我要把它免费发布到 Qoder CN 市场。请按结构、功能、文档与引用、合规与安全四个维度检查，
-给出 PASS / REVIEW / BLOCKED 裁决和带证据的问题清单。
+.qoder-plugin/plugin.json
+skills/four-step/SKILL.md
+skills/four-step/references/advisor-protocol.md
+skills/four-step/references/templates.md
+agents/four-step-executor.md
+agents/four-step-reviewer.md
+agents/four-step-researcher.md
+README.md
+README.zh.md
+LICENSE
 ```
 
-或输入 `/` 后在技能列表中选择 `release-verification`（以客户端实际显示的技能名为准）。
+Exclude `.git/`, caches and temporary files. DSH-only files (`package.json`, `cordis.patch.yml`, `dsh/`, `locale/`, `icon.svg`, `docs/`) do not need to be in the Qoder ZIP; the repository itself can contain both editions.
 
-### 它会查什么（提前把好关）
+### Publish
 
-| 维度 | 关键检查点 | 本仓库的对应做法 |
-| :-- | :-- | :-- |
-| 结构 | ZIP 根含 `.qoder-plugin/plugin.json`；`skills/` 下每个技能一个目录且含 `SKILL.md`；frontmatter 必有 `name`、`description`；name 仅小写字母/数字/连字符 | `four-step-workflow` 与 4 个技能名均为小写连字符；`plugin.json` 可解析；声明路径与磁盘一致 |
-| 功能 | 技能步骤可执行、无未完成标记、悬空填充或伪代码、声明与实现一致、有失败路径 | 主技能与 3 个专项技能给出完整步骤与异常处理；三个子代理职责与文件一致 |
-| 文档与引用 | description 与正文一致、引用的文件/路径可解析、无夸大宣传 | 各技能 description 严格限定各自触发词；引用的 `references/` 文件均存在 |
-| 合规与安全 | 无密钥/内网地址；无越权指令；**引用的 Connector 必须已在市场上架**；无夸大或绝对化宣传 | 不捆绑、不硬性引用任何连接器；不写本机绝对路径；无密钥 |
+1. Confirm the ZIP root contains `.qoder-plugin/plugin.json` directly (no extra top-level folder).
+2. Open the Qoder CN publish center or **Extensions → Plugins → Add Plugins → Publish to Public Marketplace**.
+3. Upload the ZIP. Check that the platform parses:
+   - plugin name `four-step-workflow`, display name 四步式工作流, version **0.2.0**;
+   - **one** skill: `four-step`;
+   - **three** native subagents: `four-step-executor`, `four-step-reviewer`, `four-step-researcher`.
+4. Write marketplace copy from the current README: four-step loop, human confirmation gate, local Git checkpoints, one skill + three subagents. Do not claim standalone review, rollback or retrospective skills.
+5. Set the listing to free/open source, license MIT, add the GitHub repository link, and submit for review.
 
-### 处理裁决
-
-- **PASS**：可直接进入提交流程。
-- **REVIEW**：有非阻塞建议，由作者确认是否采纳；建议全部处理后再提交。
-- **BLOCKED**：存在硬性问题，必须逐条修复 → 重新打包 → 重新核对直到 PASS。
-- 核对报告建议保存下来，作为上架材料里的「自检报告」一部分。
+> 0.2.0 intentionally contains a single skill. If Qoder's current marketplace policy requires a different package shape, publish it as a skill or follow the marketplace's current rules; do not re-add retired companion skills just to satisfy an old plugin-listing rule.
 
 ---
 
-## 二、发布素材与包规范
+## 3. DeepSeek Harness bundle edition
 
-| 项目 | 要求 | 说明 |
-| :-- | :-- | :-- |
-| 插件 ZIP | ≤ 20MB；**根目录直接是** `.qoder-plugin/plugin.json`（不能多套一层文件夹）；排除 `.git/`、缓存、临时文件 | 在插件源码目录内打包内容，而不是打包整个目录本身 |
-| 图标 | 小于 100KB（建议 512×512 PNG；以平台页面提示为准） | 用于市场列表与详情页 |
-| 截图 | 16:9；640×360 至 3840×2160；每张 ≤ 1MB；最多 6 张 | 建议 2–3 张真实使用截图 |
-| 自检报告 | PDF / DOCX / MD，最多 10 个文件 | 冒烟测试记录 + 发布前核对结论 |
-| 上架文案 | 名称、简介、详细说明、场景、前置条件、示例提示词、已知限制 | 参见下方草稿 |
-| 许可证 | MIT | 仓库已含 `LICENSE` |
+The DSH edition is a configuration-only bundle (manifest + YAML patch + skill files + metadata); it needs no build step or dependencies.
 
-### 上架文案草稿（可直接改用）
+### Package contents
 
-- **名称**：四步式工作流（Four-Step Workflow）
-- **一句话简介**：在 Qoder 里用一个主对话参谋 + 独立执行/审查子代理，把工程直觉磨成帕累托前沿方案的四步主从隔离式工作流。
-- **详细说明要点**：
-  - 使用场景：嵌入式/机械电子/自动化/仪器仪表/软件架构等工程研发中的方案打磨与迭代实现；用户有偏离主流的直觉但希望被认真对待，又不希望被 AI 一味附和。
-  - 核心能力：1 号托举式帕累托参谋（反均值引力、事实优先、语气给信心）、讨论精华 `essence.md` 锁定与审批变更、2 号执行子代理、3 号只读全盘审查子代理、检索助手、每轮执行前人工确认、本地 Git 双提交存档（不推送）。
-  - 配套技能：`four-step-review`（「四步式审查」独立只读审查）、`four-step-rollback`（「四步式回退到第 N 轮」本地回退）、`four-step-retro`（「四步式复盘」收尾复盘）。
-  - 为什么是插件：同时提供 4 个技能与 3 个原生子代理（`agents/`），独立 Skill 包无法携带子代理定义。
-  - 前置条件：支持插件子代理的 Qoder CN 版本；连接器（如仿真、计算或数据分析类）按需自行在 Qoder 中安装一次即可被各角色继承；无需额外 API 密钥。
-  - 示例提示词：`四步式，我想给这个固件加一个离线参数校准流程……`、`四步式 继续`、`四步式审查`、`四步式 回退到第 2 轮`、`四步式 复盘`。
-  - 已知限制：1 号工具隔离基于规则与外包而非平台硬锁；3 号对子代理树只读靠系统提示与会话权限确认兜底；子代理模型默认跟随会话；不捆绑连接器。
-  - 许可证与致谢：MIT；改编自李嘉维（Jiawei Li）开源文档《四步式AI工作流》。
+Driven by `package.json` `files`:
 
----
+```text
+package.json
+cordis.patch.yml
+dsh/skills/four-step/SKILL.md
+dsh/skills/four-step/references/advisor-protocol.md
+dsh/skills/four-step/references/templates.md
+locale/en.json
+locale/zh.json
+icon.svg
+README.md
+README.zh.md
+LICENSE
+```
 
-## 三、免费开源发布分步操作
+`package.json` also exports `./package.json`, `./locale/*.json` and `./icon`. The skill directory is resolved from the installed package through the current DSH profile, so keep `dsh/skills/` in the package.
 
-### 第 1 步：准备发布者账号
+### Verify locally
 
-1. 登录 Qoder CN 账号。
-2. 打开 Qoder Open Platform 发布中心（`https://open.qoder.com`），或客户端中的扩展/插件发布入口：扩展（Extensions）→ 插件（Plugins）→ 添加插件（Add Plugins）→ 发布到公开市场（Publish to Public Marketplace）。
-3. 首次发布需要完善**发布者资料**并完成认证；按页面提示填写，认证通过后才能提交上架。
+1. Install from the repository directory:
+   - Desktop app: **Plugins → Add plugin → local directory** (do not edit the desktop profile with CLI plugin commands), or
+   - other profiles: `dsh plugin --profile <name> add <absolute repo path>`.
+2. Start DSH with the tested version (**0.3.0-rc.5** at release time). The Plugins page should show **四步研发**.
+3. Create a **new session** and check:
+   - the mode picker lists 四步研发 plus the three internal role presets;
+   - choosing 四步研发 works and does not require a trigger phrase;
+   - `skills/list` (or the skill catalog) contains `four-step` from this bundle, and no retired standalone skills;
+   - the lead conversation exposes only the narrowed tool set, while role presets expose their own tools;
+   - Critic 3 and Researcher tool lists contain **no** `write`, `edit` or `apply_patch`.
+4. For a real run: send a short prompt in 四步研发 and confirm the lead loads the `four-step` skill and opens the four-step workflow. For role recursion, the role presets' `subagent` tool spawns a same-role helper and the depth cap is 2.
 
-### 第 2 步：确认开源材料
+### Publishing options
 
-1. 检查仓库根 `LICENSE`（MIT）与 README 署名是否完整。
-2. 确认仓库内没有密钥、账号、本机绝对路径或个人隐私。
-3. 推荐把插件源码目录推送到你自己的 GitHub 公开仓库（本指南不代你推远程；推送后可在市场文案放源码链接，方便“免费开源”）。
-4. 如果之后修改了文件，记得重新打包 ZIP，确保 ZIP 与仓库一致。
-
-### 第 3 步：准备发布素材
-
-1. 打包最终 ZIP（源码目录内容直接位于 ZIP 根，不包含 `.git/`）。
-2. 准备图标（小于 100KB）。
-3. 截 2–3 张真实使用截图（16:9、≤1MB/张）：例如讨论锁定精华、任务卡确认、审查报告裁决、`四步式/` 目录截图。
-4. 整理自检报告：把冒烟测试记录与「插件发布前核对质检团」的核对结论合并成一份 MD 或 PDF。
-5. 按上一节草稿准备上架文案。
-
-### 第 4 步：上传插件包
-
-1. 在发布中心点击新建发布 / 开始发布（Start Publishing）。
-2. 上传最终 ZIP。
-3. 核对平台解析结果：插件名 `four-step-workflow`、显示名「四步式工作流」、版本号 `0.1.2`、4 个技能（`four-step`、`four-step-review`、`four-step-rollback`、`four-step-retro`）、三个子代理是否被识别。
-4. 按页面要求上传图标与截图；若页面支持设置，选择开发效率 / 工作流相关分类。
-
-### 第 5 步：填写上架信息并设为免费开源
-
-1. 填写显示名称、简介、详细描述；把使用场景、前置条件、示例提示词、已知限制写清楚，保持与实际功能一致。
-2. 定价 / 发布设置选择**免费**。
-3. 许可证填写 MIT / 开源；如已推送 GitHub，填入源码仓库链接。
-4. 再次确认文案中没有夸大或绝对化宣传用语。
-
-### 第 6 步：提交审核
-
-1. 上传自检报告。
-2. 通读一遍提交内容，确认不含凭据、本机路径与无关文件。
-3. 点击提交审核，记录提交编号与当前状态。
-
-### 第 7 步：跟进审核结果
-
-- **通过**：插件会自动上架公开市场，可在 Qoder CN 中搜索到；你还可以使用平台提供的链接分享功能把插件发给同事或社区。
-- **被打回**：按审核意见逐条修改（常见原因：ZIP 结构不对、含敏感信息、自检报告不可复现、文案与实际功能不符）→ 重新打包 ZIP → 再跑一遍「插件发布前核对质检团」→ 重新提交。
-
-### 第 8 步：开源同步与版本迭代
-
-1. 把本次发布对应的源码提交推送到你的 GitHub 仓库，编辑 Release / 标签记录版本。
-2. 后续更新：修改代码或代理提示后，在 `.qoder-plugin/plugin.json` 提升 `version`（语义化版本，如 0.1.1 / 0.2.0），同步更新 README 与市场文案。
-3. 重新打包 ZIP、重跑发布前核对、在市场后台提交新版本审核。
+- The public GitHub repository is enough for users to install via **Plugins → Add plugin** or `dsh plugin add <path/git spec>`.
+- If publishing to npm, use the scoped package name in `package.json` (`@lijiawei255/dsh-plugin-four-step-workflow`) and inspect the packed file list (`npm pack --dry-run` or `pnpm pack --dry-run`). Do not publish from inside the DSH profile directory.
+- Update the GitHub repository About description (English only) and topics (include `deepseek-harness`, `dsh`, `dsh-plugin`, `qoder`, `qoder-plugin`).
 
 ---
 
-## 四、本次发布记录（提交后由作者填写）
+## 4. Release and versioning
 
-- 版本：0.1.2
-- 变更原因：0.1.1 首次提交被退回（审核意见：插件仅含单个技能 `four-step`，应按技能提交或补齐配套技能后以插件形式提交）。0.1.2 补齐 3 个配套专项技能（独立审查、本地回退、收尾复盘），并明确各技能触发边界。
-- 发布前核对裁决：见核对报告
-- 提交编号：提交审核后记录
-- 审核状态：以平台后台为准
-- 上架链接：通过审核后记录
+1. Run the checks above; keep both README files in sync.
+2. Commit with a clear message and push to the default branch (`master` for this repository); do not force-push.
+3. Tag the release if desired (for example `v0.2.0`). The Qoder plugin version and DSH package version should match the tag.
+4. After publishing, confirm the Qoder listing and DSH install from a fresh session.
+
+---
+
+## 5. License
+
+MIT. Original workflow and plugin author: Jiawei Li (李嘉维).

@@ -1,160 +1,198 @@
-# 四步式工作流（Four-Step Workflow）
+# Four-Step Workflow
 
-面向工程研发的**主从隔离式 AI 工作流** Qoder CN 插件：一个主对话参谋 + 三个各司其职的原生子代理 + 人工刹车 + 本地存档，帮你在 Qoder 里把偏离平均的工程直觉，一步步磨成**帕累托前沿上的解**。
+English | [简体中文](README.zh.md)
 
-插件内含 1 个主流程技能 `four-step` 与 3 个配套专项技能（`four-step-review` 独立审查、`four-step-rollback` 本地回退、`four-step-retro` 收尾复盘），以及 3 个原生子代理（2 号执行、3 号审查、检索助手）。
+**One core workflow, two editions:** a **Qoder CN plugin** and a **DeepSeek Harness (DSH) bundle**. Both implement the same four-step, master/subagent-isolated R&D loop: discuss and lock a design essence with the human, let an isolated **Worker 2** implement only an approved task card, have an isolated **Critic 3** review the result read-only, then let the **lead advisor** triage findings with the human. Every round is checkpointed in local Git.
 
-> 改编自李嘉维（Jiawei Li）的开源工作流文档《四步式AI工作流》（MIT）。原文档面向“云端 1 号 + 本地 2/3 号 + 手工复制提示词”的跨软件形态；本插件把它做成 Qoder CN 内的原生实现，不再需要切换软件、手工粘贴提示词与报告。
-
----
-
-## 它解决什么问题
-
-- **单窗口死磕**：聊几轮上下文就被污染，AI 修好一个又改坏两个；高阶模型直接动手时爱自作聪明塞满冗余。
-- **全自动多代理互聊**：缺少人工刹车，写代码的 AI 对挑刺的 AI 唯命是从，几轮下来变成过度设计的八股文。
-- **好想法被均值引力拉平**：提出偏离平均的想法时，AI 要么泼冷水拉回主流，要么一味附和罔顾事实。
-
-本插件用**上下文隔离 + 角色分工 + 精华锁定 + 人工确认点**应对这些问题。
+> Adapted from the MIT-licensed workflow document *四步式AI工作流 (Four-Step AI Workflow)* by Jiawei Li.
 
 ---
 
-## 技能一览
+## Two editions at a glance
 
-| 技能 | 触发词（需明确出现） | 用途 | 是否改代码 |
-| :-- | :-- | :-- | :-- |
-| `four-step` | 「四步式」或「四步式工作流」（完整主流程） | 讨论并锁定精华 → 确认后 2 号执行 → 3 号自动审查 → 1 号筛选汇报，循环推进 | 仅由 2 号按确认后的任务卡修改并做本地提交 |
-| `four-step-review` | 「四步式审查」「四步式 审查」（可附范围） | 以锁定的方案精华（或用户确认的临时标尺）为标尺，派 3 号做一次独立只读全盘审查并归档报告 | 否，只读 |
-| `four-step-rollback` | 「四步式回退」「四步式 回退」「四步式 回退到第 N 轮」 | 核对 `state.md` 中的轮次与提交哈希，说明影响并经你确认后，派 2 号仅做本地 Git 回退 | 仅回退代码提交，默认保留档案历史 |
-| `four-step-retro` | 「四步式复盘」「四步式 复盘」「四步式收尾总结」 | 只读 `四步式/` 档案，生成一页式收尾复盘：成果、验证、提交哈希、被否决建议、遗留假设、下一步 | 否，只读档案 |
+| | Qoder edition | DeepSeek Harness edition |
+| :-- | :-- | :-- |
+| Start signal | Type **四步式** or **四步式工作流** in a chat | Pick the **四步研发** (Four-Step R&D) mode for a new session; no trigger phrase |
+| Package | 1 skill (`four-step`) + 3 native subagents | 1 skill (`four-step`) + 4 Agent Presets (1 user-facing mode + 3 internal role presets) + 3 fixed subagent tools |
+| Entry files | `.qoder-plugin/plugin.json`, `skills/four-step/`, `agents/` | `package.json`, `cordis.patch.yml`, `dsh/skills/four-step/`, `locale/`, `icon.svg` |
+| User interface | Qoder CN with plugin subagent support | DSH 0.3.0-rc.5: Desktop app and Web GUI |
+| Standalone companion skills | Not included | Not included |
 
-> 「四步式审查 / 四步式回退 / 四步式复盘」是配套专项技能的明确指令，不会启动完整主循环。
-
----
-
-## 角色与隔离
-
-| 角色 | 运行形态 | 干什么 | 工具与上下文 |
-| :-- | :-- | :-- | :-- |
-| 人类 | 你 | 给直觉与方向、执行前拍板、锁定或变更精华、决定收尾与回退 | — |
-| **1 号参谋**（托举式帕累托参谋） | 当前主对话（同一个窗口一直用） | 与你讨论方案、写任务卡与审查提示词、筛选审查报告、维护档案 | 只读写 `四步式/` 档案；允许每轮 ≤2 次轻量快查；重研究外包检索助手；不翻项目代码 |
-| **检索助手**（编外） | 子代理 `four-step-researcher` | 多源调研、连接器计算与核验，只回 ≤30 行简报 | 每次全新上下文；继承全部工具与连接器；禁改文件；可派生子代理 |
-| **2 号执行** | 子代理 `four-step-executor` | 按任务卡改代码、跑验证、做两次本地 Git 提交、回执行报告 | 每次全新上下文；继承全部工具与连接器；可自行派生子代理 |
-| **3 号审查** | 子代理 `four-step-reviewer` | 以精华为标尺全盘挑刺，只读不改，回审查报告 | 每次全新上下文；继承全部工具与连接器；禁编辑文件；可派生子代理做只读调查 |
-
-**为什么 1 号是“讨好/哄着”的语气？** 提出非主流想法的人心里常有不确定性，直白顶撞会让人紧张、过早放弃。所以 1 号用哄着、托底的语气先给信心；但内核是**反均值引力 + 事实优先**：靠提问、量级估算、证据与小实验把方向引到帕累托前沿，事实立场不让步，也绝不空洞附和。详细准则见 `skills/four-step/references/advisor-protocol.md`。
-
-**为什么 1 号不直接干活？** 主对话是唯一常驻上下文，只喂精炼报告与档案才能保证思维连贯；检索与工程动作交给独立子代理，原始工具噪音留在子代理窗口，不会冲淡你们讨论出的精华。
+Both editions ship only the core workflow. Earlier standalone review/rollback/retrospective skills were removed in 0.2.0; **rollback remains available inside the core loop** when the human asks to return to a previous round.
 
 ---
 
-## 核心机制
+## What it solves
 
-### 1. 方案精华锁定：`四步式/essence.md`
+- **Single-window tunnel vision** — a long chat gets polluted by tool output; fixing one thing breaks another, and a capable model starts adding unrequested complexity.
+- **Automatic multi-agent chatter without a brake** — a critic that always gets the last word pushes the implementer into over-engineered consensus.
+- **Averaging pressure against unusual ideas** — AI either talks the user back to the mainstream or agrees without evidence.
 
-- 第一步讨论收敛后，1 号把最精简的方案整理成一页精华草稿，**经你确认**后锁定为 v1。
-- 锁定后是后续所有任务卡与审查的**唯一标尺**；任何人不得静默修改，只能提“精华变更提案”，经你同意后升版本并在变更记录留痕。
-- 每轮汇报开头复述精华锚点；新对话说“四步式 继续”时先读精华再读台账；发现偏航会主动提醒。
-
-### 2. 四步循环与确认点
-
-1. **讨论**：你抛直觉/痛点，1 号托举式陪你想深、算清、对比候选，直到收敛锁定精华。
-2. **执行（需你确认）**：1 号写好任务卡并给你看精简摘要（改什么/不动什么/怎么验收/风险），你点头后才派 2 号。
-3. **审查（自动）**：2 号有产出后，1 号自动写审查提示词派 3 号做只读全盘审查，无需你再次确认。
-4. **筛选**：1 号对照精华把 3 号发现逐条判为「采纳 / 驳回 / 需你拍板」，更新台账，给出下一轮建议，等你拍板。
-
-### 3. 工具噪音与上下文保护
-
-- 1 号除读写 `四步式/` 外，只允许每轮最多 2 次轻量直连快查；批量调研、长网页、多源验证、连接器复杂计算全部派检索助手。
-- 子代理报告定长（检索简报 ≤30 行、2 号 ≤40 行、3 号 ≤80 行）；过程细节不回流主对话。
-- 子代理可以自己规划、派生子代理，使用会话提供的工具与连接器（只读角色禁用的编辑工具除外）。
-
-### 4. 本地 Git 存档（仅本地）
-
-- 每轮 2 号做两次本地提交：① 只提交本轮改动的代码文件（`四步式 R{n}: 摘要`）；② 只提交 `四步式/` 档案（`四步式 档案 R{n}`）。
-- **绝不 push、不建 PR、不碰远程、不改写历史**；除非你另行明确要求，不使用线上 GitHub。
-- 回退：说“回退到第 N 轮”，1 号核对哈希、说明影响，经你确认后派 2 号仅本地回退代码（默认保留档案历史）。
+The workflow answers with **context isolation + role separation + a locked essence + human confirmation gates**.
 
 ---
 
-## 安装
+## Roles
 
-- **Qoder CN 插件市场**：上架后可在 Qoder CN 的扩展/插件市场搜索「四步式工作流」安装。
-- **本地 ZIP 安装**：在 Qoder CN 扩展页选择从本地安装插件并选中发布用 ZIP（ZIP 根目录含 `.qoder-plugin/plugin.json`），或按客户端“Add Plugins”入口导入。
-- 需要支持插件自带子代理（Subagent）的 Qoder CN 版本；安装/启用后请重启或重载 Qoder，让技能与子代理生效。
+| Role | What it does | Context and tools |
+| :-- | :-- | :-- |
+| **Human** | Gives intuition and direction; locks or changes the essence; approves each execution; decides wrap-up and rollback | — |
+| **Lead advisor (1 号)** | Discusses the problem, writes the essence, task cards and review prompts, dispatches roles, triages review findings and maintains the `四步式/` archive | Stays in the main conversation. Reads/writes only `四步式/`. At most 2 light web lookups per user turn; heavy research goes to the researcher. Does not edit project code. |
+| **Researcher** | Multi-source research, calculations and verification; returns a compact brief (≤30 lines) | Fresh context every dispatch. Read-only on project files; can spawn same-role helpers. |
+| **Worker 2 (2 号执行)** | Implements exactly the approved task card, runs verification, makes two local Git commits, returns an execution report | Fresh context every dispatch. Full file/shell tools; can spawn same-role helpers. |
+| **Critic 3 (3 号审查)** | Audits the current system against the locked essence, not just the diff; returns findings with evidence and severity | Fresh context every dispatch. Read-only on project files; can spawn same-role helpers for read-only investigation. |
+
+### Can Worker 2 and Critic 3 spawn their own subagents?
+
+**Yes — in both editions.** This is how a role parallelizes independent pieces of a large task.
+
+- **Qoder:** the executor, critic and researcher subagents inherit the session tools and may spawn child subagents themselves; the role manual requires them to collect and own the final report.
+- **DSH:** each role preset mounts its own `subagent` tool. A child inherits the **same role preset** with a **fresh context**, so a helper of Worker 2 can also implement, and a helper of Critic 3 remains in the read-only reviewer role. The DSH delegation depth is capped at **2**: Lead (level 0) → role (level 1) → helper (level 2). Helpers at level 2 cannot spawn further. The spawning role collects the helpers' results and writes the final report; helper process noise does not return to the lead conversation.
 
 ---
 
-## 快速上手
+## The four-step loop
 
-1. 在项目里**新开一个对话**。
-2. 直接说出你的直觉或痛点：
+1. **Discuss** — the human brings an intuition or pain point; the lead advisor listens, asks focused questions, estimates, compares alternatives and keeps a Pareto view of goals and hard constraints. When the plan converges, the lead shows a one-page essence draft. Only explicit human approval locks `四步式/essence.md` as v1.
+2. **Execute (human approval required)** — the lead writes `四步式/rounds/R{n}-exec.md` and shows a short task-card summary: what changes, what stays untouched, how it will be verified, risks. After the human approves, Worker 2 is dispatched with that task card.
+3. **Review (automatic)** — when Worker 2 reports back, the lead writes `R{n}-review.md` and dispatches Critic 3 without asking the human again. The review prompt is non-leading, sets the locked essence as the ruler and requires a read-only full-system audit.
+4. **Triage** — the lead classifies every finding as **accept / reject (one-line reason) / needs your decision**, updates `state.md` and `R{n}-decision.md`, and reports back. The human decides whether another round is worth it.
+
+The essence is the single source of truth. It cannot be silently edited; changes go through a versioned proposal approved by the human. Rejected suggestions are recorded so later rounds do not revive them.
+
+**Local Git only.** Each round Worker 2 makes up to two local commits: code (`四步式 R{n}: …`) and archive (`四步式 档案 R{n}`). Nothing is pushed, no PR is created and history is never rewritten. Rollback to round N is handled inside the core loop: the lead checks hashes in `state.md`, explains the impact, asks for confirmation, writes `R{n}-rollback.md` and dispatches Worker 2 to revert locally (preferring `git revert`; archive history is kept unless the human asks to roll it back too).
+
+---
+
+## Core artifacts: the `四步式/` directory
+
+```text
+四步式/
+├── essence.md              # locked design essence + change log (created only after human approval)
+├── state.md                # goal axes, hard constraints, decisions, rejected suggestions, round index, open assumptions
+├── archive/                # optional: old archive moved here when starting a new project in the same folder
+└── rounds/
+    ├── R01-exec.md         # task card written by the lead
+    ├── R01-exec-report.md  # Worker 2's final report, archived verbatim
+    ├── R01-review.md       # non-leading review prompt written by the lead
+    ├── R01-review-report.md# Critic 3's final report, archived verbatim
+    ├── R01-decision.md     # per-finding triage and human decision
+    └── R01-rollback.md     # only when a local rollback is requested
+```
+
+The archive is plain Markdown and Git-tracked, so a project can switch between the Qoder and DSH editions without losing continuity.
+
+---
+
+## Qoder edition
+
+### Install
+
+- From the Qoder CN plugin market (search **四步式工作流**), or install a local ZIP whose root contains `.qoder-plugin/plugin.json`.
+- Requires a Qoder CN version that supports plugin subagents. Reload/restart Qoder after enabling so the skill and three subagents are discovered.
+
+### Use
+
+1. Open a new chat in the project.
+2. Start with the trigger phrase, for example:
 
    ```text
    四步式，我想做一个……
    ```
 
-   或恢复上次进度：
+   Resume later with `四步式 继续`. The trigger is strict: a message without **四步式** or **四步式工作流** does not start the workflow; generic "review this project" chatter stays normal conversation. Do not start the workflow when only discussing or editing the workflow documentation itself.
+3. Follow the lead's questions and approval gates. After two reports, the lead gives a compact round summary and the next recommendation.
+4. Pause with “先停一下”. To wrap up, say “就这样收尾” or “退出四步式”; the lead dispatches Worker 2 for a final archive commit and summarises results.
+5. To roll back, say `四步式 回退到第 N 轮`; the main skill handles it inside the workflow (no separate rollback skill is needed).
 
-   ```text
-   四步式 继续
-   ```
-
-3. 跟着 1 号的提问走：它会托着你想清目标与约束、给出候选与取舍；讨论收敛后确认锁定精华。
-4. 每次要动代码前它会先给你看任务卡摘要，你确认后 2 号才执行，随后 3 号自动审查，1 号筛完向你汇报。
-5. 想暂停或结束：说“退出四步式”或“就这样收尾”。
-6. 只想做其中一件事时，可直接用专项指令：
-   - 独立审查现状：`四步式审查`（或 `四步式审查 src/xxx` 指定范围）
-   - 本地回退到某轮检查点：`四步式 回退到第 2 轮`
-   - 基于档案生成收尾复盘：`四步式 复盘`
-
-> 触发词很严格：主流程只有在消息里明确说出“四步式”或“四步式工作流”（且不是上述专项指令）时才启用；平时说“评审一下这个项目”不会触发。专项技能也各自需要明确说出对应指令才会启用。
+**Connectors and tools.** Install MCP connectors once in Qoder (user or project level); Worker 2, Critic 3 and the researcher inherit the session tools. Task cards can name a connector; reports mention what was used. The plugin bundles no connector configuration and no credentials.
 
 ---
 
-## 连接器与外部工具
+## DeepSeek Harness edition
 
-- 在 Qoder 中安装你需要的 MCP 连接器（用户级或项目级，例如仿真、计算或数据分析类连接器），**装一次即可**：检索助手、2 号、3 号会自动继承会话的全部工具与连接器，不用像以前那样每个 AI 各装一遍。
-- 任务卡里可以直接指定使用某个连接器或工具；2/3 号报告会注明用到的连接器与关键结果。
-- 本插件**不捆绑**任何 MCP 连接器配置；连接器由你按需自行安装。第三方连接器是否产生副作用由你与会话权限确认把关。
+### What it adds
 
----
+A DSH bundle that registers four Agent Presets:
 
-## 项目里的 `四步式/` 目录
+| Display name | Preset id | Purpose |
+| :-- | :-- | :-- |
+| **四步研发** | `four-step` | The mode you select. Lead advisor persona + DSH-adapted `four-step` skill + three fixed role tools. |
+| 四步执行（2 号） | `four-step-executor` | Internal role dispatched through `four_step_executor`. |
+| 四步审查（3 号） | `four-step-reviewer` | Internal role dispatched through `four_step_reviewer`. |
+| 四步检索（检索助手） | `four-step-researcher` | Internal role dispatched through `four_step_researcher`. |
+
+The three internal presets appear in the mode picker because DSH lists every registered preset. **Normally you only choose 四步研发**; the lead dispatches the other three automatically. Disabling or removing the bundle removes all four presets and leaves other modes untouched.
+
+### Install
+
+- **Desktop app:** open **Plugins → Add plugin → local directory**, choose this repository directory (the one containing `package.json`), and enable it. Do not edit the desktop profile through CLI plugin commands; the Electron app manages it.
+- **Web CLI / other profiles:** `dsh plugin --profile <name> add <absolute path to this repository>` and start that profile normally.
+- Tested with DSH **0.3.0-rc.5** (Desktop app and Web GUI). `package.json` declares `engines.dsh: "^0.3.0-rc.5"`.
+
+### Use
+
+1. Start a **new session** and pick **四步研发** in the mode selector. Optionally set it as the default new-session mode in Settings.
+2. Speak your intuition or pain point directly. **No trigger phrase is needed** — selecting the mode is the start signal. The lead first loads the `four-step` skill and then opens the workflow with a short greeting.
+3. Confirm the essence and each task card. After your approval the lead calls `four_step_executor`, ends its turn and waits for the completion notice. When Worker 2 finishes, the lead writes the review prompt and calls `four_step_reviewer`, then triages the findings and returns to you.
+4. Resume in the same mode and project by opening a new session and saying “继续”; if `四步式/state.md` exists, the lead reads it and `essence.md` first. To pause, say “先停一下”. To finish, say “收尾/结束/就这样”; Worker 2 makes the final archive commit.
+5. The mode is fixed for the session once its first turn starts. To go back to ordinary coding, start a new session in Standard (or another) mode. The archive stays in the project root and can be resumed later in a new 四步研发 session.
+6. To roll back, say “回退到第 N 轮” inside the workflow. It is part of the main loop; there are no standalone review, rollback or retrospective skills.
+
+### DSH roles and isolation
+
+- **Lead advisor tool surface is narrowed** through a preset-scoped native-tool allowlist: `read`, `read_image`, `write`, `edit`, `apply_patch`, `glob`, `grep`, `web_search`, `web_fetch`, `skill`, the three `four_step_*` role tools, and `list_agents` / `send_message` / `wait_agent`. There is no shell, CUA, terminal or MCP tool in the lead's catalog. `glob`/`grep` and file writes are meant only for `四步式/`; DSH file tools are not path-scoped, so that boundary is enforced by the persona and skill manual, not by the sandbox.
+- **Worker 2** gets full file, shell, job, host-visible and MCP tools, plus a `subagent` tool for same-role helpers.
+- **Critic 3 and the researcher** do **not** mount `write`, `edit` or `apply_patch`. That is a hard tool-level restriction. They still keep shell, host-level tools and MCP connectors for read-only verification and calculations; DSH sandbox/approval settings are per session, not per subagent, so read-only use of those tools relies on the role persona, the review prompt and your session permission choice. This is not an absolute sandbox.
+- **Connector inheritance:** host-visible MCP connectors and host tools are available to the role presets, not to the lead. Put connector work in task cards for the researcher, Worker 2 or Critic 3. The bundle ships no connector configuration.
+- **Model:** role subagents inherit the parent session's model; per-role model selection is not exposed in this version (switch the model for the session as a whole).
+- **Recursive delegation:** each role's `subagent` tool uses the same role preset for its children and sets `maxDepth: 2`, allowing role → helper but no deeper nesting.
+
+### Files
 
 ```text
-四步式/
-├── essence.md          # 锁定的方案精华与变更记录
-├── state.md            # 工作台账：目标轴/约束、已否决建议、轮次与提交哈希、开放假设
-├── retro.md            # 可选：用户确认留档的收尾复盘（four-step-retro）
-├── archive/            # 可选：新项目接手时把旧档案整体移到这里（按日期命名）
-└── rounds/
-    ├── R01-exec.md     # 任务卡（1 号写）
-    ├── R01-exec-report.md
-    ├── R01-review.md   # 审查提示词（1 号写）
-    ├── R01-review-report.md
-    ├── R01-decision.md # 裁决与你的拍板
-    ├── R01-rollback.md # 仅回退时由 1 号写
-    ├── S01-review.md   # 可选：独立审查提示词（four-step-review，独立编号）
-    └── S01-review-report.md
+package.json             # DSH bundle manifest (version, engines.dsh, files, exports, locale/icon)
+cordis.patch.yml         # 4 presets: four-step + three role presets and their tools/personas
+dsh/skills/four-step/    # DSH-adapted skill manual, advisor protocol and templates (one skill only)
+locale/{en,zh}.json      # Plugins page title/description
+icon.svg                 # four-node cycle icon
 ```
 
-建议在编辑器中打开 `essence.md` 与 `state.md` 随时查看；它们随本地 Git 历史一起存档。
+The Qoder files live in the same repository and do not interfere with DSH installation: `.qoder-plugin/plugin.json`, `skills/four-step/`, `agents/`. The two editions keep adapted skill texts in their own directories: Qoder still uses the strict **四步式** trigger; DSH is activated by its preset and uses `four_step_*` role tools.
 
 ---
 
-## 已知限制
+## Known limitations
 
-- **1 号的隔离是“规则 + 外包”而非平台硬锁**：默认主对话拥有全部工具，靠技能规则约束它只碰 `四步式/`、轻量快查 ≤2 次/轮；如你希望更硬地限制，可在会话权限或自定义代理层面调整。
-- **3 号只读**：自身编辑工具已被插件配置禁用；它派生的子代理无法被插件配置单独禁编辑，依赖 3 号系统提示的只读要求与会话权限确认兜底。
-- **连接器继承依赖 Qoder 版本**：子代理默认继承会话全部工具；若你在某版本发现某个连接器工具未被继承，可把连接器配置放到用户级/项目级 MCP 设置中重试。
-- **子代理缺省模型跟随会话**（`model: inherit`），你可以在会话中自行切换模型。
-- **主对话上下文**：1 号推理仍会占用主对话；建议一个项目固定一个对话，避免在同一对话里混入大量无关内容。
-- 插件不内置任何联网账号、API 密钥或连接器。
+- **Qoder lead isolation is rule-based + outsourcing**, not a platform lock: the main chat still has the default tool set and is instructed to touch only `四步式/`. Critic 3's own edit tools are disabled by the plugin, but its spawned children are governed by prompt rules and session permission confirmation. Connector inheritance depends on the Qoder version. Subagents inherit the session model by default. The main conversation still spends context on 1号 reasoning; one project per conversation is recommended.
+- **DSH:** the lead's file tools cannot be restricted to a path (rule-based); Critic 3 and the researcher retain shell/host/MCP tools for verification (rule-based read-only); mode is fixed per session after its first turn; the three role presets show up in the mode picker; role subagents inherit the session model.
+- **Both editions:** the plugin bundles no accounts, API keys or connector configuration. The workflow's Git commits are local only unless the human explicitly asks for something else.
+- No standalone review, rollback or retrospective skills are included in 0.2.0; rollback remains inside the main loop.
 
 ---
 
-## 开发与发布
+## Repository layout
 
-- 源码目录即插件根：`.qoder-plugin/plugin.json`、`skills/`（4 个技能）、`agents/`（3 个子代理）、`docs/`、`README.md`、`LICENSE`。
-- 发布前核对、素材清单与 Qoder 市场免费开源发布分步教程见 `docs/publishing-guide.md`。
-- 许可证：MIT（见 `LICENSE`）。原作者：Jiawei Li（李嘉维）。
+```text
+.qoder-plugin/plugin.json      Qoder plugin manifest and marketplace copy
+skills/four-step/              Qoder skill: SKILL.md + references/
+agents/                        Qoder subagents: executor, reviewer, researcher
+package.json                   DSH bundle manifest
+cordis.patch.yml               DSH Agent Presets and role tools
+dsh/skills/four-step/          DSH-adapted skill: SKILL.md + references/
+locale/en.json, zh.json        DSH Plugins page metadata
+icon.svg                       DSH bundle icon
+docs/publishing-guide.md       Release guide (English)
+docs/publishing-guide.zh.md    Release guide (中文)
+README.md                      Documentation (English)
+README.zh.md                   Documentation (中文)
+LICENSE                        MIT
+```
+
+The Qoder skill bodies and DSH skill bodies are currently written in Chinese; the repository documentation is bilingual.
+
+---
+
+## License
+
+MIT — see [LICENSE](LICENSE). Original workflow and plugin author: Jiawei Li (李嘉维).
