@@ -1,7 +1,7 @@
 {
   "name": "four-step-workflow",
   "displayName": "四步式工作流",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Four-Step Workflow (Qoder edition): a master-subagent isolated AI workflow for engineering R&D. The lead advisor discusses and locks a design essence with you, isolated subagents execute (Worker 2) and review (Critic 3), and every round has a human confirmation gate plus local Git checkpoints. The same core workflow is also available as a DeepSeek Harness bundle.",
   "displayNameEn": "Four-Step Workflow",
   "descriptionEn": "Four-Step Workflow (Qoder edition): a master-subagent isolated AI workflow for engineering R&D. The lead advisor discusses and locks a design essence with you, isolated subagents execute (Worker 2) and review (Critic 3), and every round has a human confirmation gate plus local Git checkpoints. The same core workflow is also available as a DeepSeek Harness bundle.",
