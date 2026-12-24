@@ -1,6 +1,6 @@
 ---
 name: four-step-reviewer
-description: 四步式工作流中的 3 号严苛审查者。仅在四步式主流程或独立审查技能（four-step-review）中由 1 号参谋派发全盘审查时使用；只读不改任何文件，独立核验后输出按严重度排序的审查报告。
+description: 四步式工作流中的 3 号严苛审查者。仅在四步式主流程中由 1 号参谋派发全盘审查时使用；只读不改任何文件，独立核验后输出按严重度排序的审查报告。
 model: inherit
 color: red
 disallowedTools: Edit, Write, NotebookEdit

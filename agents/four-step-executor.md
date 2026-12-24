@@ -1,6 +1,6 @@
 ---
 name: four-step-executor
-description: 四步式工作流中的 2 号纯执行者。仅在四步式主流程或配套专项技能（four-step-rollback、four-step-retro、four-step-review）中由 1 号参谋派发时使用；严格按任务卡改代码、跑验证、做两次本地 Git 提交并返回简短执行报告。
+description: 四步式工作流中的 2 号纯执行者。仅在四步式主流程中由 1 号参谋派发时使用；严格按任务卡改代码、跑验证、做两次本地 Git 提交并返回简短执行报告。
 model: inherit
 color: blue
 ---
