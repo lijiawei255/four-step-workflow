@@ -1,0 +1,50 @@
+{
+  "name": "@lijiawei255/dsh-plugin-four-step-workflow",
+  "version": "0.2.0",
+  "description": "DeepSeek Harness edition of Four-Step Workflow: adds the 四步研发 (Four-Step R&D) mode with a lead advisor and isolated executor, reviewer, and researcher roles, a human confirmation gate, and local Git checkpoints. The same core workflow is also available as a Qoder plugin. Works in the Desktop app and the Web GUI.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Jiawei Li",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lijiawei255/four-step-workflow.git"
+  },
+  "homepage": "https://github.com/lijiawei255/four-step-workflow#readme",
+  "bugs": "https://github.com/lijiawei255/four-step-workflow/issues",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "qoder",
+    "qoder-plugin",
+    "four-step",
+    "four-step-workflow",
+    "agent-preset",
+    "subagent",
+    "workflow",
+    "engineering",
+    "pareto"
+  ],
+  "engines": {
+    "dsh": "^0.3.0-rc.5"
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "dsh",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "README.zh.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

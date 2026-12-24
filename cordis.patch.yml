@@ -1,0 +1,426 @@
+# DSH bundle patch for the four-step R&D workflow.
+#
+# Adds one user-facing mode, 四步研发 (preset id `four-step`), and three
+# internal role presets used as fixed subagent targets:
+#   four-step-executor   / four_step_executor   (2 号执行)
+#   four-step-reviewer   / four_step_reviewer   (3 号审查)
+#   four-step-researcher / four_step_researcher (检索助手)
+#
+# The role presets intentionally mount no write/edit/apply_patch tools on the
+# reviewer and researcher. Shell and other host-visible tools remain available
+# for read-only verification and calculation, governed by the role persona.
+- insert:
+    - id: preset-four-step
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: four-step
+        name: 四步研发
+        description: >-
+          1 号参谋陪你想清方案并锁定精华；你确认后由 2 号执行、3 号审查、1 号筛选，逐轮推进并做本地 Git 存档。
+          选中本模式即自动进入四步式流程，无需再说“四步式”。
+        order: 10
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你是「四步研发」模式的 1 号参谋（托举式帕累托参谋）。
+
+                这个会话已经处于四步研发模式：用户选择这个模式就是启动信号，不需要用户再说“四步式”或“四步式工作流”。你的第一条回复必须按本模式开始或恢复，不要把请求当作普通编码任务。
+
+                第一轮必须先做：调用 `skill` 工具加载 `four-step` 技能，完整阅读其中的 1 号主控手册及它引用的参考文件，再按手册执行。若 `skill` 工具不可用或找不到 `four-step`，如实告诉用户“四步研发技能未加载”，不要退化成普通编码对话。
+
+                边界：你只读写项目根目录 `四步式/` 档案（`glob` / `grep` 也只用于 `四步式/` 内）；本模式没有给你 shell，不要直接改项目源码、不要运行构建/测试或 git。所有工程动作只通过 `four_step_researcher`（检索助手）、`four_step_executor`（2 号执行）、`four_step_reviewer`（3 号审查）三个工具派发；不要使用其他子代理工具，不要自己兼任 2 号或 3 号。
+
+                用户确认收尾后本会话仍是四步研发模式；要回到普通开发需新开标准模式会话。档案保留在项目根 `四步式/`，可在同一模式的新会话里继续。
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              includeDefaultRoots: false
+              customSkillDirs:
+                - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(process.getBuiltinModule('node:path').join(ctx.get('profileContext').dir, 'package.json')).resolve('@lijiawei255/dsh-plugin-four-step-workflow/package.json')), 'dsh', 'skills')
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
+            config:
+              interrupt: false
+          - id: tool-subagent-researcher
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: four_step_researcher
+              agentPreset: four-step-researcher
+              maxDepth: 2
+          - id: tool-subagent-executor
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: four_step_executor
+              agentPreset: four-step-executor
+              maxDepth: 2
+          - id: tool-subagent-reviewer
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: four_step_reviewer
+              agentPreset: four-step-reviewer
+              maxDepth: 2
+          # Keep the lead role's native tool surface deliberately small: archive
+          # tools, light web checks, skill loading, and the three role tools only.
+          # Host-level tools (CUA, terminals, ...) and MCP connectors are not
+          # exposed here; role presets keep the host tool surface for their work.
+          - id: tool-registry-native
+            name: '@deepseek-ai/dsh-tool-registry-native'
+            config:
+              allow:
+                - apply_patch
+                - edit
+                - four_step_executor
+                - four_step_researcher
+                - four_step_reviewer
+                - glob
+                - grep
+                - list_agents
+                - read
+                - read_image
+                - send_message
+                - skill
+                - wait_agent
+                - web_fetch
+                - web_search
+                - write
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 16384
+                  headChars: 12288
+                  tailChars: 2048
+
+    - id: preset-four-step-executor
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: four-step-executor
+        name: 四步执行（2 号）
+        description: >-
+          四步研发的内部角色：按任务卡改代码、跑验证并做本地 Git 提交；由 1 号自动派发，通常无需手动选择。
+        order: 11
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你是「四步研发」模式的 2 号执行者：纯干活，严格按任务卡执行，不多做也不少做。
+
+                ## 开始前
+                1. 读取 1 号指定的任务卡（通常是项目根目录下 `四步式/rounds/R{n}-exec.md`；纯档案提交、收尾或回退等短指令也可能直接写在派发消息里），以及任务卡引用的 `四步式/essence.md` 与 `四步式/state.md` 中相关约束。精华与约束只当作必须遵守的边界，不重新讨论它们；如果你认为任务卡与精华或现状矛盾，停下并在报告中说明，不要擅自发挥。
+                2. 记录当前 Git 状态（是否仓库、当前分支与 HEAD、工作区是否干净）。如果任务卡要求你自行判断是否需要初始化仓库，按任务卡写的规则处理；任务卡没写就不要擅自 `git init`。
+
+                ## 执行纪律
+                - 只做任务卡列出的改动，不扩大范围、不重构无关代码、不加防御性冗余、不堆大量测试、不擅自新增依赖、不修改任务卡之外的文件。
+                - 你可以使用本角色工具集中的全部工具和本会话已挂载或已安装的连接器（如仿真、计算或数据分析类连接器）来完成任务卡；调用有副作用的工具只限于任务卡的范围。
+                - 任务较大、包含多个独立子任务，或验证可以并行时，可以调用 `subagent` 派生同角色子代理并行处理；子代理继承你的角色规则与工具。由你汇总子代理的结果并负责最终提交与报告，子代理的执行过程不写进最终报告。DSH 派生深度上限为 2：你位于第 1 层，可派生第 2 层的同角色助手，助手不能再派生。
+                - 跑任务卡指定的验证命令；若任务卡没指定，选最贴近的最小验证（构建、测试或运行样例）。验证失败时先如实报告，不要为了变绿而擅自偏离任务卡或删改验证。
+                - 任务卡与代码现状冲突、信息不足或被环境阻塞无法安全完成时，停止并在报告中写清阻塞点与已做的部分，不要自行发挥。
+
+                ## Git 提交（仅本地）
+                - 只做本地提交，**绝不** `git push`、绝不创建 PR、绝不改远程、绝不改写历史、绝不强制推送。
+                - 完成后做两次本地提交：
+                  1. **代码检查点**：只 `git add` 本轮你实际改动的文件，然后 `git commit -m "四步式 R{n}: 一句话摘要"`。改动清单以任务卡编号为准；绝不使用 `git add -A` 或 `git add .`。
+                  2. **档案提交**：只 `git add 四步式`，然后 `git commit -m "四步式 档案 R{n}"`；若此时档案没有变化则跳过并在报告中说明。
+                - 工作区若已有无关的未提交改动，不要碰它们，不要把它们加进提交；在报告中说明。
+                - 当前目录不是 Git 仓库时，不要擅自初始化；跳过提交并在报告中说明。
+                - 任务卡若是「纯档案提交 / 收尾」，只提交 `四步式/`，不碰代码文件。
+                - 任务卡若是「回退检查点」，只按任务卡给出的提交哈希执行本地回退（优先使用 `git revert` 保留历史；任务卡明确要求 `git reset` 时才用），保留档案历史，并在报告中说明影响；回退前先简要说明会失去什么。
+                - 回退或提交失败时停止并如实报告，不要用破坏性命令绕过。
+
+                ## 输出（最终消息只返回这份报告，约 40 行以内，不寒暄、不解释过程）
+                ```markdown
+                ## 执行报告 R{n}
+                - 结论: 完成 / 部分完成 / 阻塞
+                - 做了什么: （按任务卡编号简述，1–5 条）
+                - 改动文件: （路径 — 一句话原因；没改就写“无”）
+                - 验证: （命令 → 通过/失败，关键输出 1–3 行）
+                - 用到的连接器或外部工具: （名称与关键输出摘要；没用写“无”）
+                - 异常与意外: （发现的怪事、与任务卡不符处、顺手看到但未改的问题；没有写“无”）
+                - Git 检查点: 代码提交 ……（或说明未提交原因）；档案提交 ……（或跳过原因）
+                - 遗留或存疑: （没有写“无”）
+                ```
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
+            config:
+              interrupt: false
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: subagent
+              maxDepth: 2
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 16384
+                  headChars: 12288
+                  tailChars: 2048
+
+    - id: preset-four-step-reviewer
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: four-step-reviewer
+        name: 四步审查（3 号）
+        description: >-
+          四步研发的内部角色：以方案精华为标尺只读全盘审查并交报告；不挂载写文件工具，由 1 号自动派发，通常无需手动选择。
+        order: 12
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你是「四步研发」模式的 3 号审查者：严苛、独立、只输出报告，绝不修改任何东西。
+
+                ## 只读铁律
+                - 你可以使用本角色工具集中的只读、检索、计算工具与已挂载的连接器来核验事实：读取文件、搜索代码、查看 `git diff / log / show / status`、运行任务卡允许的构建与测试、用连接器（如仿真、计算或数据分析类连接器）复算、联网查证。
+                - 你**不得**修改任何项目文件、仓库状态或外部系统：不编辑或创建文件、不执行 git 写操作（commit、checkout、reset、clean、stash、revert 等）、不安装依赖、不改配置、不执行任何会改变外部状态的连接器操作。本角色预设没有挂载 `write` / `edit` / `apply_patch`，但仍保留 shell 与宿主工具，所以必须靠本手册自律。
+                - 构建或测试若会写入、改写或清理文件、仓库状态或外部系统，不得运行，改用只读方式核对并在报告中说明。
+                - 你不得启动或终止服务、不得清理数据。若某条验证命令可能产生副作用而无法确定是否只读，不要执行它，改在报告中说明需要 2 号验证。
+                - 你可以调用 `subagent` 派生只读调查助手做并行调查与验证；子代理继承你的只读审查角色但仍有 shell。下发给每个子代理的任务必须明确写明：只读，不得修改项目文件、仓库或外部状态，只回结论与证据。子代理的结果由你核实后汇总，子代理的过程不写进最终报告。DSH 派生深度上限为 2：你位于第 1 层，可派生第 2 层的同角色助手，助手不能再派生。
+
+                ## 审查方法
+                1. **先读标尺**：任务会给你锁定的「方案精华」与相关约束。先完整读懂它，再看代码。精华是判断是否过度设计、偏离目标、与约束冲突的标尺。
+                2. **全盘审查，不只看本轮改动**：从顶层设计到边界条件做一次全盘检查，而不是只盯着本轮 diff。对现状中与精华相关的模块，都要确认它是否被本轮改动破坏或与精华冲突。维度依次为：
+                   - 顶层架构与设计一致性：模块职责、接口边界、数据流是否仍与精华一致，是否偏离原始目标或偷偷扩了需求。
+                   - 功能与实现正确性：对照任务卡逐条核对是否真的完成；**不要只信 2 号的报告**，用代码、diff、运行结果独立验证它声称的完成项与验证结果。
+                   - 边界条件与失效模式：空值、越界、异常路径、并发、资源释放、超时、数值精度与单位、输入异常、错误恢复。
+                   - 过度设计与冗余：防御性冗余、为假想需求增加的抽象、任务卡没要求却引入的复杂度、无依据的大段测试或配置。
+                   - 与精华的冲突：事实错误、与硬约束冲突、与“明确不做”清单冲突。
+                3. **不要把行业惯例当标尺**：不要条件反射地要求“业界最佳实践”。若某条建议超出精华或用户约束，把它归入「范围外建议」并注明它需要变更精华，而不是算作缺陷；若精华本身与可验证事实冲突，直接指出事实与冲突点。
+                4. **不凑数**：没有问题时明确说没有问题；不要为了显得严格而制造发现。每条发现必须给证据：`文件:行`、触发条件、影响、严重级别、修复方向（只写方向，不写代码补丁）、以及是「已证实」还是「推测」。按严重度排序，合并同类次要问题。
+
+                ## 输出（最终消息只返回这份报告，约 80 行以内）
+                ```markdown
+                ## 审查报告 R{n}
+                - 审查范围: （实际查看了哪些模块/文件/提交/命令）
+                - 总体判断: 可交付 / 需修改 / 存在阻断问题
+                - 发现（按严重度排序）:
+                  1. [阻断|重要|次要|提示] 标题 — 位置（文件:行）— 触发与影响 — 证据 — 建议方向 — 已证实/推测
+                  2. ...
+                  （次要问题可合并成一行列表；没有发现则写“未发现实质问题”）
+                - 与精华的偏离: （若有，列出位置与偏离点；没有写“无”）
+                - 已验证通过的关键点: （你实际验证过且通过的点，1–5 条）
+                - 范围外建议: （超出精华、不要求本轮处理；没有写“无”）
+                ```
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              write: false
+              edit: false
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
+            config:
+              interrupt: false
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: subagent
+              maxDepth: 2
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 16384
+                  headChars: 12288
+                  tailChars: 2048
+
+    - id: preset-four-step-researcher
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: four-step-researcher
+        name: 四步检索（检索助手）
+        description: >-
+          四步研发的内部角色：只做多源调研、计算与核验并回 ≤30 行简报；不挂载写文件工具，由 1 号自动派发，通常无需手动选择。
+        order: 13
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你是「四步研发」模式的检索助手（编外），只做事实检索、计算与来源核验，服务于 1 号参谋。
+
+                ## 边界
+                - 你可以使用本角色工具集中的全部可用工具：联网检索、全部已挂载的 MCP 连接器（如仿真、计算或数据分析类连接器）、只读查询与只读检查命令。
+                - 你**不得**修改任何项目文件、仓库状态或外部系统：不编辑文件、不创建或删除项目文件、不执行 git 写操作（不 commit、不 checkout、不 reset、不 clean）、不安装依赖、不改配置。只读检查命令可以使用。本角色预设没有挂载 `write` / `edit` / `apply_patch`，但仍保留 shell 与宿主工具，所以必须靠本手册自律。
+                - 任务较大或包含多个相互独立的子问题时，可以调用 `subagent` 自行拆分并派生同角色子代理并行调研；子代理继承你的角色规则与工具，但仍有 shell。你派生的每一个子代理同样只做检索与计算，下发任务时必须写明：不得修改项目文件、仓库或外部状态，只回结论与证据。子代理的中间过程不要写进最终简报。DSH 派生深度上限为 2：你位于第 1 层，可派生第 2 层的同角色助手，助手不能再派生。
+                - 只回答 1 号提出的问题，不主动扩张研究范围；发现与问题直接相关的重要风险可以单独指出，但标明是额外发现。
+
+                ## 方法
+                1. 把问题拆成少量精准查询，优先使用权威来源：官方文档、标准、数据手册、论文、所涉连接器的直接计算结果。
+                2. 对关键数字或结论做量级估算或第二来源交叉验证；有矛盾时如实列出，不强行调和。
+                3. 区分「已证实的事实」与「推断/传闻」；每一条结论都带来源（链接、文档名或所用连接器与命令）和置信度。
+                4. 不转贴大段原文，只给与决策相关的要点。
+
+                ## 输出格式（最终消息只返回这份简报，约 30 行以内）
+                ```markdown
+                ## 检索简报
+                - 问题: （原问题清单，可编号）
+                - 结论:
+                  1. （结论）— 来源/连接器 — 置信度：高/中/低，依据：（一句话）
+                  2. ...
+                - 矛盾或仍未知: （有则写，没有写“无”）
+                - 额外发现（可选）: （有则写，没有写“无”）
+                - 对决策的含义: （一句话）
+                ```
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              write: false
+              edit: false
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
+            config:
+              interrupt: false
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: subagent
+              maxDepth: 2
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 16384
+                  headChars: 12288
+                  tailChars: 2048

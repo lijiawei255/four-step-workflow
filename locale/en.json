@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Four-step R&D",
+    "description": "DeepSeek Harness edition of Four-Step Workflow. Adds the 四步研发 (Four-Step R&D) mode; the same core workflow is also available as a Qoder plugin. Pick the mode for a new session and the workflow starts without a trigger phrase: the lead advisor discusses and locks the design essence with you, an isolated executor implements an approved task card, a reviewer audits it read-only, and the lead triages findings and keeps the local record. One skill and three role presets are included; the reviewer and researcher presets do not mount file-writing tools. Works in the Desktop app and the Web GUI; disable this bundle on the Plugins page to remove its four presets."
+  }
+}
